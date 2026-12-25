@@ -1,6 +1,8 @@
+const PLUGIN_VERSION = '1.3';
+
 penpot.ui.open(
-  'Paste Image as Fill',
-  `/penpot-paste-image-fill/index.html?theme=${penpot.theme}`,
+  `Paste Image as Fill v${PLUGIN_VERSION}`,
+  `/penpot-paste-image-fill/index.html?theme=${penpot.theme}&v=${PLUGIN_VERSION}`,
   {
     width: 320,
     height: 360,

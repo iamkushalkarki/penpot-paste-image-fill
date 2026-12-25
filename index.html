@@ -24,6 +24,10 @@
       font-size: 13px;
     }
     .sel-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -33,6 +37,15 @@
       color: var(--muted);
     }
     .sel-bar strong { color: var(--text); }
+    .ver-badge {
+      font-size: 10px;
+      font-weight: 700;
+      color: #4ade80;
+      background: rgba(0, 151, 78, 0.16);
+      padding: 2px 6px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
     .dropzone {
       border: 2px dashed var(--border);
       border-radius: 12px;
@@ -89,7 +102,7 @@
   </style>
 </head>
 <body>
-  <div class="sel-bar" id="selBar">Selected: <strong>None</strong></div>
+  <div class="sel-bar"><span id="selText">Selected: <strong>None</strong></span><span class="ver-badge">v1.3</span></div>
 
   <div class="dropzone" id="dropzone" tabindex="0">
     <h3>Paste (Cmd/Ctrl + V) or Drop Image</h3>
@@ -103,7 +116,7 @@
   <div class="status" id="status"></div>
 
   <script>
-    const selBar = document.getElementById('selBar');
+    const selBar = document.getElementById('selText');
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
     const statusEl = document.getElementById('status');
