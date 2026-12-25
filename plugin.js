@@ -1,7 +1,11 @@
-penpot.ui.open('Paste Image as Fill', '', {
-  width: 320,
-  height: 360,
-});
+penpot.ui.open(
+  'Paste Image as Fill',
+  'https://iamkushalkarki.github.io/penpot-paste-image-fill/index.html',
+  {
+    width: 320,
+    height: 370,
+  }
+);
 
 function sendSelectionStatus() {
   const sel = penpot.selection || [];
@@ -13,7 +17,6 @@ function sendSelectionStatus() {
 }
 
 penpot.on('selectionchange', sendSelectionStatus);
-sendSelectionStatus();
 
 penpot.ui.onMessage(async (msg) => {
   if (!msg || typeof msg !== 'object') return;

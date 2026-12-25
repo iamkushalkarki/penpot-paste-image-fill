@@ -1,7 +1,7 @@
 {
   "name": "Paste Image as Fill (Figma-style)",
   "description": "Paste (Cmd/Ctrl+V) or drop any image to apply it directly as an Image Fill on selected Penpot shapes — just like Figma.",
-  "code": "plugin.js",
+  "code": "/penpot-paste-image-fill/plugin.js",
   "permissions": [
     "content:read",
     "content:write"
