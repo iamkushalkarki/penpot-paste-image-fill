@@ -1,7 +1,11 @@
-penpot.ui.open('Paste Image as Fill', `?theme=${penpot.theme}`, {
-  width: 320,
-  height: 370,
-});
+penpot.ui.open(
+  'Paste Image as Fill',
+  `/penpot-paste-image-fill/index.html?theme=${penpot.theme}`,
+  {
+    width: 320,
+    height: 370,
+  }
+);
 
 function sendSelectionStatus() {
   const sel = penpot.selection || [];
