@@ -3,7 +3,7 @@ penpot.ui.open(
   `/penpot-paste-image-fill/index.html?theme=${penpot.theme}`,
   {
     width: 320,
-    height: 410,
+    height: 360,
   }
 );
 
@@ -37,61 +37,62 @@ function createCoveredImageRect(imageData, target, name) {
   return rect;
 }
 
-function applyImageToTarget(target, imageData, opts) {
-  const mode = opts.mode || 'moveable';
-  const name = opts.name || 'Pasted Image';
+function placeMoveableImageOnTop(target, imageData, name) {
+  const existingFills = Array.isArray(target.fills) ? target.fills : [];
+  const fillCount = existingFills.length;
 
-  // Mode 1: Direct Fill (fixed inside shape.fills)
-  if (mode === 'fill') {
-    if (!('fills' in target)) return null;
-    const newFill = { fillImage: imageData, fillOpacity: 1 };
-    if (opts.keepExisting && Array.isArray(target.fills)) {
-      target.fills = [newFill, ...target.fills];
-    } else {
-      target.fills = [newFill];
-    }
-    return target;
+  // If user selected a moveable image already inside a Mask Group, stack the new image on top inside that same mask
+  if (target.parent && target.parent.type === 'group' && target.parent.isMask()) {
+    const maskGroup = target.parent;
+    const maskShape = maskGroup.children[0] || target;
+    const imgRect = createCoveredImageRect(imageData, maskShape, name);
+    maskGroup.appendChild(imgRect);
+    return { node: imgRect, fillCount };
   }
 
-  // Mode 2: Moveable / Crop (clipped Board child OR Mask Group)
   const imgRect = createCoveredImageRect(imageData, target, name);
 
+  // Board: preserve all board fills, clip content, and place moveable image on top of fills (and any prior images)
   if (target.type === 'board') {
     target.clipContent = true;
     const ox = Math.round((target.width - imgRect.width) / 2);
     const oy = Math.round((target.height - imgRect.height) / 2);
 
-    // Place behind existing children (text/badges stay on top)
-    target.insertChild(0, imgRect);
+    // Find insertion index: on top of existing image layers, below foreground text/UI overlays
+    let insertIdx = 0;
+    const kids = target.children || [];
+    for (let i = 0; i < kids.length; i++) {
+      const k = kids[i];
+      const isImgLayer =
+        Array.isArray(k.fills) && k.fills.some((f) => f.fillImage);
+      if (isImgLayer) {
+        insertIdx = i + 1;
+      } else {
+        break;
+      }
+    }
+
+    target.insertChild(insertIdx, imgRect);
 
     if (target.flex || target.grid) {
       if (imgRect.layoutChild) {
         imgRect.layoutChild.absolute = true;
       }
-      imgRect.x = target.x + ox;
-      imgRect.y = target.y + oy;
-    } else {
-      imgRect.x = target.x + ox;
-      imgRect.y = target.y + oy;
     }
-    return imgRect;
+    imgRect.x = target.x + ox;
+    imgRect.y = target.y + oy;
+
+    return { node: imgRect, fillCount };
   }
 
-  // If already inside a mask group, replace/add inside the same mask group
-  if (target.parent && target.parent.type === 'group' && target.parent.isMask()) {
-    const maskGroup = target.parent;
-    maskGroup.appendChild(imgRect);
-    return imgRect;
-  }
-
-  // Non-board shape (rectangle, ellipse, path, etc.) -> create Penpot Mask Group
-  // In Penpot masks, the first (bottommost) shape in the group acts as the mask
+  // Non-board shape (Rectangle, Ellipse, Path, etc.):
+  // Preserve all existing fills on target and wrap in a Mask Group with the moveable image on top
   const maskGroup = penpot.group([target, imgRect]);
   if (maskGroup) {
     maskGroup.name = `${target.name} (Image Mask)`;
     maskGroup.makeMask();
   }
-  return imgRect;
+  return { node: imgRect, fillCount };
 }
 
 penpot.ui.onMessage(async (msg) => {
@@ -122,28 +123,33 @@ penpot.ui.onMessage(async (msg) => {
         msg.mimeType || 'image/png'
       );
 
-      const createdOrUpdated = [];
+      const placedNodes = [];
+      let totalExistingFills = 0;
       for (const shape of sel) {
-        const res = applyImageToTarget(shape, imageData, {
-          mode: msg.mode || 'moveable',
-          keepExisting: !!msg.keepExisting,
-          name: msg.name || 'Pasted Image',
-        });
-        if (res) createdOrUpdated.push(res);
+        const res = placeMoveableImageOnTop(
+          shape,
+          imageData,
+          msg.name || 'Pasted Image'
+        );
+        if (res && res.node) {
+          placedNodes.push(res.node);
+          totalExistingFills += res.fillCount;
+        }
       }
 
-      // Select the newly placed moveable image(s) so user can drag/resize immediately
-      if ((msg.mode || 'moveable') === 'moveable' && createdOrUpdated.length > 0) {
-        penpot.selection = createdOrUpdated;
+      if (placedNodes.length > 0) {
+        penpot.selection = placedNodes;
       }
+
+      const fillNote =
+        totalExistingFills > 0
+          ? ` (kept ${totalExistingFills} existing fill${totalExistingFills === 1 ? '' : 's'})`
+          : '';
 
       penpot.ui.sendMessage({
         type: 'status',
         ok: true,
-        text:
-          (msg.mode || 'moveable') === 'moveable'
-            ? `Placed moveable image in ${createdOrUpdated.length} shape${createdOrUpdated.length === 1 ? '' : 's'} — drag to pan/resize!`
-            : `Applied fixed image fill to ${createdOrUpdated.length} shape${createdOrUpdated.length === 1 ? '' : 's'}!`,
+        text: `Placed moveable image on top in ${placedNodes.length} shape${placedNodes.length === 1 ? '' : 's'}${fillNote} — drag to pan/resize!`,
       });
     } catch (err) {
       penpot.ui.sendMessage({
@@ -155,7 +161,7 @@ penpot.ui.onMessage(async (msg) => {
     return;
   }
 
-  // 2. Transfer fillImage from a pasted Penpot image onto target shape(s)
+  // 2. Transfer an already-pasted Penpot image onto target shape(s)
   if (msg.type === 'transfer-from-selection') {
     const sel = penpot.selection || [];
     if (sel.length < 2) {
@@ -181,28 +187,32 @@ penpot.ui.onMessage(async (msg) => {
 
     const imgFill = source.fills.find((f) => f.fillImage);
     const targets = sel.filter((s) => s.id !== source.id);
-    const placed = [];
+    const placedNodes = [];
+    let totalExistingFills = 0;
     for (const target of targets) {
-      const res = applyImageToTarget(target, imgFill.fillImage, {
-        mode: msg.mode || 'moveable',
-        keepExisting: !!msg.keepExisting,
-        name: source.name || 'Transferred Image',
-      });
-      if (res) placed.push(res);
+      const res = placeMoveableImageOnTop(
+        target,
+        imgFill.fillImage,
+        source.name || 'Transferred Image'
+      );
+      if (res && res.node) {
+        placedNodes.push(res.node);
+        totalExistingFills += res.fillCount;
+      }
     }
 
     if (msg.deleteSource) {
       source.remove();
     }
 
-    if ((msg.mode || 'moveable') === 'moveable' && placed.length > 0) {
-      penpot.selection = placed;
+    if (placedNodes.length > 0) {
+      penpot.selection = placedNodes;
     }
 
     penpot.ui.sendMessage({
       type: 'status',
       ok: true,
-      text: `Placed image into ${placed.length} shape${placed.length === 1 ? '' : 's'}!`,
+      text: `Placed moveable image on top in ${placedNodes.length} shape${placedNodes.length === 1 ? '' : 's'} (kept ${totalExistingFills} existing fill${totalExistingFills === 1 ? '' : 's'})!`,
     });
   }
 });
