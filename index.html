@@ -28,19 +28,44 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 8px 10px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       font-size: 12px;
       color: var(--muted);
     }
     .sel-bar strong { color: var(--text); }
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      margin-bottom: 10px;
+    }
+    .mode-btn {
+      margin: 0;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
     .dropzone {
       border: 2px dashed var(--border);
       border-radius: 12px;
-      padding: 24px 14px;
+      padding: 20px 14px;
       text-align: center;
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .dropzone.active, .dropzone:hover {
       border-color: var(--accent);
@@ -52,9 +77,9 @@
     }
     .dropzone p {
       margin: 0;
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
-      line-height: 1.4;
+      line-height: 1.45;
     }
     .row {
       display: flex;
@@ -64,7 +89,7 @@
       font-size: 12px;
       color: var(--muted);
     }
-    button {
+    button.action {
       width: 100%;
       padding: 9px 12px;
       border-radius: 8px;
@@ -86,9 +111,10 @@
     }
     .btn-secondary:hover { border-color: #71717a; }
     .status {
-      font-size: 12px;
+      font-size: 11px;
       min-height: 18px;
       margin-top: 4px;
+      line-height: 1.4;
     }
     .status.ok { color: #4ade80; }
     .status.err { color: #f87171; }
@@ -98,19 +124,24 @@
 <body>
   <div class="sel-bar" id="selBar">Selected: <strong>None</strong></div>
 
+  <div class="mode-switch">
+    <button class="mode-btn active" id="modeMoveable" type="button">Moveable / Crop</button>
+    <button class="mode-btn" id="modeFill" type="button">Direct Fill (Fixed)</button>
+  </div>
+
   <div class="dropzone" id="dropzone" tabindex="0">
     <h3>Paste (Cmd/Ctrl + V) or Drop Image</h3>
-    <p>Click here &amp; press Cmd+V, drop a file, or click to browse — applies directly as Fill on selected shapes.</p>
+    <p id="modeHint">Clips inside Boards or Masks Shapes so you can drag, pan &amp; resize freely — just like Figma Crop.</p>
   </div>
   <input type="file" id="fileInput" accept="image/*" />
 
-  <label class="row">
+  <label class="row" id="keepRow" style="display:none;">
     <input type="checkbox" id="keepExisting" />
     Keep existing fills/gradients on top
   </label>
 
-  <button class="btn-primary" id="pasteBtn">Paste Image from Clipboard</button>
-  <button class="btn-secondary" id="transferBtn">Transfer Selected Image → Target Shape</button>
+  <button class="action btn-primary" id="pasteBtn" type="button">Paste Image from Clipboard</button>
+  <button class="action btn-secondary" id="transferBtn" type="button">Transfer Selected Image → Target Shape</button>
 
   <div class="status" id="status"></div>
 
@@ -119,7 +150,27 @@
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
     const keepExisting = document.getElementById('keepExisting');
+    const keepRow = document.getElementById('keepRow');
+    const modeHint = document.getElementById('modeHint');
+    const modeMoveable = document.getElementById('modeMoveable');
+    const modeFill = document.getElementById('modeFill');
     const statusEl = document.getElementById('status');
+
+    let currentMode = 'moveable';
+
+    function setMode(mode) {
+      currentMode = mode;
+      modeMoveable.classList.toggle('active', mode === 'moveable');
+      modeFill.classList.toggle('active', mode === 'fill');
+      keepRow.style.display = mode === 'fill' ? 'flex' : 'none';
+      modeHint.textContent =
+        mode === 'moveable'
+          ? 'Clips inside Boards or Masks Shapes so you can drag, pan & resize freely — just like Figma Crop.'
+          : 'Replaces shape.fills directly (fixed to bounds, no extra mask layer).';
+    }
+
+    modeMoveable.addEventListener('click', () => setMode('moveable'));
+    modeFill.addEventListener('click', () => setMode('fill'));
 
     function setStatus(text, ok = true) {
       statusEl.textContent = text;
@@ -127,18 +178,18 @@
     }
 
     async function sendImageBlob(blob, name = 'pasted-image') {
-      setStatus('Uploading image fill...', true);
+      setStatus('Uploading image...', true);
       const buf = await blob.arrayBuffer();
       parent.postMessage({
         type: 'apply-image-fill',
         name,
         mimeType: blob.type || 'image/png',
         bytes: Array.from(new Uint8Array(buf)),
+        mode: currentMode,
         keepExisting: keepExisting.checked,
       }, '*');
     }
 
-    // Listen for Cmd/Ctrl+V anywhere inside the plugin panel
     window.addEventListener('paste', async (e) => {
       const items = e.clipboardData?.items || [];
       for (const item of items) {
@@ -152,7 +203,6 @@
       setStatus('No image found in clipboard.', false);
     });
 
-    // Click dropzone to pick file
     dropzone.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0];
@@ -160,7 +210,6 @@
       fileInput.value = '';
     });
 
-    // Drag & drop support
     dropzone.addEventListener('dragover', (e) => {
       e.preventDefault();
       dropzone.classList.add('active');
@@ -177,7 +226,6 @@
       }
     });
 
-    // Explicit clipboard read button
     document.getElementById('pasteBtn').addEventListener('click', async () => {
       try {
         const items = await navigator.clipboard.read();
@@ -195,16 +243,15 @@
       }
     });
 
-    // Transfer from an already-pasted Penpot image onto a target shape
     document.getElementById('transferBtn').addEventListener('click', () => {
       parent.postMessage({
         type: 'transfer-from-selection',
+        mode: currentMode,
         keepExisting: keepExisting.checked,
         deleteSource: true,
       }, '*');
     });
 
-    // Receive updates from plugin.js
     window.addEventListener('message', (event) => {
       const msg = event.data;
       if (!msg) return;
